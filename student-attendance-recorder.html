@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Student Attendance Marker</title>
+  <style>
+    :root{
+      --bg1:#0f172a; --bg2:#071032; --card:#0b1220; --accent:#7c3aed; --muted:#98a0b3; --glass: rgba(255,255,255,0.04);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial; background: radial-gradient(1200px 700px at 10% 10%, rgba(124,58,237,0.12), transparent), linear-gradient(180deg,var(--bg1),var(--bg2)); color:#e6eef8}
+    .app{max-width:1100px;margin:32px auto;padding:28px;border-radius:16px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));box-shadow:0 10px 30px rgba(2,6,23,0.6);}
+    header{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    .controls{display:flex;gap:10px;align-items:center}
+
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:14px;border-radius:12px;box-shadow:inset 0 1px 0 rgba(255,255,255,0.02)}
+    input[type=text], input[type=date]{padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    button{cursor:pointer;padding:10px 12px;border-radius:10px;border:none;background:linear-gradient(90deg,var(--accent),#4f46e5);color:white;font-weight:600}
+    .muted{color:var(--muted);font-size:13px}
+
+    .layout{display:grid;grid-template-columns:1fr 360px;gap:18px}
+    .students{min-height:320px}
+    .list{margin-top:12px;border-radius:10px;overflow:auto;max-height:520px}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:10px;text-align:left;font-size:14px}
+    tr:not(:last-child){border-bottom:1px dashed rgba(255, 255, 255, 0.064)}
+    .name{font-weight:600}
+    .small{font-size:13px;color:var(--muted)}
+
+    .progress{height:10px;background:var(--glass);border-radius:999px;overflow:hidden}
+    .progress > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#06b6d4);}
+
+    .row{display:flex;gap:10px;align-items:center}
+    .toolbar{display:flex;gap:8px;flex-wrap:wrap}
+
+    .stats{display:flex;flex-direction:column;gap:10px}
+    .stat{display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:10px}
+    .big{font-size:22px;font-weight:700}
+
+    .search{padding:10px;border-radius:10px;background:rgba(255,255,255,0.02);display:flex;gap:8px;align-items:center}
+
+    .btn-ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);color:inherit;padding:8px 10px}
+
+    footer{margin-top:18px;font-size:13px;color:var(--muted);display:flex;justify-content:space-between}
+
+    /* responsive */
+    @media (max-width:920px){.layout{grid-template-columns:1fr;}.controls{flex-wrap:wrap}}    
+  </style>
+</head>
+<body>
+  <div class="app card" role="application">
+    <header>
+      <div>
+        <h1>📋 Student Attendance Recorder</h1>
+        <div class="muted">Add students, mark attendance per date, view stats, export CSV</div>
+      </div>
+      <div class="controls">
+        <div class="row card" style="padding:8px 10px;gap:8px">
+          <label class="small">Date</label>
+          <input id="date" type="date" />
+        </div>
+        <button id="darkToggle" class="btn-ghost">Toggle Theme</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <section class="students card" aria-label="Students area">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div class="row" style="gap:8px">
+            <input id="newStudent" type="text" placeholder="Add student name and press Enter" style="min-width:240px" />
+            <button id="addBtn">Add</button>
+          </div>
+          <div class="row" style="gap:6px">
+            <div class="search card" style="padding:6px 8px">
+              <input id="search" placeholder="Search students..." style="border:none;background:transparent;color:inherit;outline:none" />
+            </div>
+            <button id="exportBtn" class="btn-ghost">Export CSV</button>
+            <button id="clearBtn" class="btn-ghost">Clear Data</button>
+          </div>
+        </div>
+
+        <div class="list card" id="listWrap">
+          <table id="studentsTable" aria-live="polite">
+            <thead>
+              <tr><th>Student</th><th style="width:100px">Present</th><th style="width:90px">Tardy</th><th style="width:140px">Attendance %</th><th style="width:80px">Actions</th></tr>
+            </thead>
+            <tbody id="studentsTbody"></tbody>
+          </table>
+        </div>
+
+        <footer>
+          <div class="muted">Local-only storage (your browser). Works offline.</div>
+          <div class="muted">Tip: press Enter to add a student</div>
+        </footer>
+      </section>
+
+      <aside class="card" style="padding:14px">
+        <div class="stats">
+          <div class="stat">
+            <div>
+              <div class="small">Class average (selected date)</div>
+              <div id="classPercent" class="big">0%</div>
+            </div>
+            <div style="width:120px">
+              <div class="progress"><i id="classBar" style="width:0%"></i></div>
+            </div>
+          </div>
+
+          <div class="stat">
+            <div>
+              <div class="small">Total students</div>
+              <div id="totalStudents" class="big">0</div>
+            </div>
+            <div></div>
+          </div>
+
+          <div class="stat" style="flex-direction:column;gap:6px">
+            <div class="small">Recent attendance snapshot</div>
+            <div id="recentList" class="muted" style="font-size:13px;line-height:1.4;max-height:200px;overflow:auto"></div>
+          </div>
+
+          <div style="display:flex;gap:8px;justify-content:space-between">
+            <button id="exportAll" class="btn-ghost">Export All Dates</button>
+            <button id="importBtn" class="btn-ghost">Import CSV</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <input id="fileInput" type="file" accept="text/csv" style="display:none" />
+
+  <script>
+    // Simple attendance app - localStorage backed
+    const dateInput = document.getElementById('date');
+    const newStudent = document.getElementById('newStudent');
+    const addBtn = document.getElementById('addBtn');
+    const studentsTbody = document.getElementById('studentsTbody');
+    const totalStudents = document.getElementById('totalStudents');
+    const classPercent = document.getElementById('classPercent');
+    const classBar = document.getElementById('classBar');
+    const recentList = document.getElementById('recentList');
+    const search = document.getElementById('search');
+    const exportBtn = document.getElementById('exportBtn');
+    const exportAll = document.getElementById('exportAll');
+    const clearBtn = document.getElementById('clearBtn');
+    const importBtn = document.getElementById('importBtn');
+    const fileInput = document.getElementById('fileInput');
+    const darkToggle = document.getElementById('darkToggle');
+
+    let students = []; // array of names
+    // attendanceRecords: { '2025-11-04': { 'Alice': 'present'|'tardy'|'absent' } }
+    let attendanceRecords = {};
+
+    // helpers
+    function todayISO(d=new Date()){ const p = new Date(d.getTime() - d.getTimezoneOffset()*60000); return p.toISOString().slice(0,10); }
+    function save(){ localStorage.setItem('students_v1', JSON.stringify(students)); localStorage.setItem('attendance_v1', JSON.stringify(attendanceRecords)); }
+    function load(){ students = JSON.parse(localStorage.getItem('students_v1') || '[]'); attendanceRecords = JSON.parse(localStorage.getItem('attendance_v1') || '{}'); }
+
+    function render(){
+      const date = dateInput.value || todayISO();
+      const rec = attendanceRecords[date] || {};
+      studentsTbody.innerHTML = '';
+      const q = (search.value || '').toLowerCase();
+      students.forEach((name, idx)=>{
+        if(q && !name.toLowerCase().includes(q)) return;
+        const status = rec[name] || 'absent';
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><div class="name">${escapeHtml(name)}</div><div class="small">#${idx+1}</div></td>
+          <td><input type="checkbox" data-name="${escapeHtml(name)}" class="presentChk" ${status==='present' ? 'checked':''}></td>
+          <td><input type="checkbox" data-name="${escapeHtml(name)}" class="tardyChk" ${status==='tardy' ? 'checked':''}></td>
+          <td><div class="small">${calcPercentFor(name)}%</div><div class="progress" style="margin-top:6px"><i style="width:${calcPercentFor(name)}%"></i></div></td>
+          <td><div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn-ghost edit" data-name="${escapeHtml(name)}">Edit</button><button class="btn-ghost del" data-name="${escapeHtml(name)}">Delete</button></div></td>
+        `;
+        studentsTbody.appendChild(tr);
+      });
+      totalStudents.textContent = students.length;
+      // class percent for that date
+      const presentCount = students.filter(n => (rec[n] || 'absent') === 'present').length;
+      const percent = students.length ? Math.round(presentCount / students.length * 100) : 0;
+      classPercent.textContent = percent + '%';
+      classBar.style.width = percent + '%';
+
+      // recent snapshot - show last 5 dates
+      const dates = Object.keys(attendanceRecords).sort().reverse().slice(0,5);
+      recentList.innerHTML = dates.map(d=>{
+        const r = attendanceRecords[d];
+        const ps = students.filter(s => (r && r[s]) === 'present').length;
+        return `<div><strong>${d}</strong> — ${ps}/${students.length} present</div>`
+      }).join('') || '<div class="muted">No records yet</div>';
+
+      // wire events
+      document.querySelectorAll('.presentChk').forEach(chk=>chk.addEventListener('change', onPresentChange));
+      document.querySelectorAll('.tardyChk').forEach(chk=>chk.addEventListener('change', onTardyChange));
+      document.querySelectorAll('.del').forEach(b=>b.addEventListener('click', onDeleteStudent));
+      document.querySelectorAll('.edit').forEach(b=>b.addEventListener('click', onEditStudent));
+    }
+
+    function onPresentChange(e){
+      const name = e.target.dataset.name;
+      const date = dateInput.value || todayISO();
+      attendanceRecords[date] = attendanceRecords[date] || {};
+      if(e.target.checked){ attendanceRecords[date][name] = 'present'; // untick tardy if checked
+        // find tardy checkbox and uncheck
+        const tardy = document.querySelector(`.tardyChk[data-name="${cssEscape(name)}"]`);
+        if(tardy) tardy.checked = false;
+      } else {
+        attendanceRecords[date][name] = 'absent';
+      }
+      save(); render();
+    }
+
+    function onTardyChange(e){
+      const name = e.target.dataset.name;
+      const date = dateInput.value || todayISO();
+      attendanceRecords[date] = attendanceRecords[date] || {};
+      if(e.target.checked){ attendanceRecords[date][name] = 'tardy';
+        const pres = document.querySelector(`.presentChk[data-name="${cssEscape(name)}"]`);
+        if(pres) pres.checked = false;
+      } else {
+        attendanceRecords[date][name] = 'absent';
+      }
+      save(); render();
+    }
+
+    function onDeleteStudent(e){
+      const name = e.target.dataset.name;
+      if(!confirm('Delete '+name+'?')) return;
+      students = students.filter(s=>s!==name);
+      // remove from attendanceRecords
+      Object.keys(attendanceRecords).forEach(d=>{ delete attendanceRecords[d][name]; });
+      save(); render();
+    }
+
+    function onEditStudent(e){
+      const name = e.target.dataset.name;
+      const newName = prompt('Edit student name', name);
+      if(!newName) return;
+      const idx = students.indexOf(name);
+      students[idx] = newName.trim();
+      // move attendance keys
+      Object.keys(attendanceRecords).forEach(d=>{
+        if(attendanceRecords[d] && attendanceRecords[d][name] !== undefined){ attendanceRecords[d][newName] = attendanceRecords[d][name]; delete attendanceRecords[d][name]; }
+      });
+      save(); render();
+    }
+
+    function addStudent(name){
+      name = name.trim(); if(!name) return;
+      if(students.includes(name)){ alert('Student already exists'); return; }
+      students.push(name); save(); render();
+    }
+
+    addBtn.addEventListener('click', ()=>{ addStudent(newStudent.value); newStudent.value=''; newStudent.focus(); });
+    newStudent.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ addStudent(newStudent.value); newStudent.value=''; } });
+    dateInput.addEventListener('change', ()=>{ render(); });
+    search.addEventListener('input', ()=>{ render(); });
+
+    exportBtn.addEventListener('click', ()=>{
+      const date = dateInput.value || todayISO();
+      const rec = attendanceRecords[date] || {};
+      // CSV: name,status
+      const rows = [['Student','Date','Status']];
+      students.forEach(s=> rows.push([s,date, rec[s] || 'absent']));
+      downloadCSV(rows, `attendance_${date}.csv`);
+    });
+
+    exportAll.addEventListener('click', ()=>{
+      // combine all dates: Student,Date,Status
+      const rows = [['Student','Date','Status']];
+      const dates = Object.keys(attendanceRecords).sort();
+      dates.forEach(d=>{
+        students.forEach(s=> rows.push([s,d, (attendanceRecords[d] && attendanceRecords[d][s]) || 'absent']));
+      });
+      downloadCSV(rows, 'attendance_all_dates.csv');
+    });
+
+    clearBtn.addEventListener('click', ()=>{
+      if(!confirm('Clear ALL students and records? This cannot be undone.')) return;
+      students = []; attendanceRecords = {}; save(); render();
+    });
+
+    importBtn.addEventListener('click', ()=> fileInput.click());
+    fileInput.addEventListener('change', (e)=>{
+      const f = e.target.files[0]; if(!f) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const text = ev.target.result; // simple CSV parser expecting header Student,Date,Status
+        const lines = text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+        const data = lines.slice(1).map(l=> l.split(',').map(x=>x.trim()));
+        data.forEach(([s,d,st])=>{
+          if(!s) return; if(!students.includes(s)) students.push(s);
+          attendanceRecords[d] = attendanceRecords[d] || {};
+          attendanceRecords[d][s] = st || 'absent';
+        });
+        save(); render();
+        alert('Import complete');
+      };
+      reader.readAsText(f);
+    });
+
+    function downloadCSV(rows, filename){
+      const csv = rows.map(r=> r.map(cell=> '"'+String(cell).replace(/"/g,'""')+'"').join(',')).join('\n');
+      const blob = new Blob([csv], {type:'text/csv'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    }
+
+    // percent calc: percent of days present out of total dates we have
+    function calcPercentFor(name){
+      const dates = Object.keys(attendanceRecords); if(dates.length===0) return 0;
+      let present = 0; let total = 0;
+      dates.forEach(d=>{ if(attendanceRecords[d] && attendanceRecords[d][name] !== undefined){ total++; if(attendanceRecords[d][name] === 'present') present++; if(attendanceRecords[d][name] === 'tardy') present += 0.5; } });
+      // if student has no records, treat zero/0 as 0%
+      return total ? Math.round((present/total)*100) : 0;
+    }
+
+    // escaping helpers
+    function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function cssEscape(s){ return s.replace(/"/g,'\"'); }
+
+    // initial load
+    (function init(){ load(); dateInput.value = todayISO(); render();
+      // sample demo data if empty
+      if(students.length===0){ students = ['Alice','Bob','Carlos','Diana']; const d=todayISO(); attendanceRecords[d] = {}; attendanceRecords[d]['Alice']='present'; attendanceRecords[d]['Bob']='tardy'; attendanceRecords[d]['Carlos']='absent'; attendanceRecords[d]['Diana']='present'; save(); render(); }
+    })();
+
+    // theme toggle (simple)
+    darkToggle.addEventListener('click', ()=>{
+      document.body.classList.toggle('light');
+      if(document.body.classList.contains('light')){
+        document.documentElement.style.setProperty('--bg1','#f8fafc'); document.documentElement.style.setProperty('--bg2','#eef2ff'); document.documentElement.style.setProperty('--card','#ffffff'); document.documentElement.style.setProperty('--accent','#7c3aed'); document.documentElement.style.setProperty('--muted','#475569'); document.documentElement.style.setProperty('--glass','rgba(2,6,23,0.04)');
+        document.body.style.color='#0b1220';
+      } else { document.documentElement.style.removeProperty('--bg1'); document.documentElement.style.removeProperty('--bg2'); document.documentElement.style.removeProperty('--card'); document.documentElement.style.removeProperty('--accent'); document.documentElement.style.removeProperty('--muted'); document.documentElement.style.removeProperty('--glass'); document.body.style.color=''; }
+    });
+
+  </script>
+</body>
+</html>
